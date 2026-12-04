@@ -34,7 +34,20 @@ use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
 use identify::evidence::{self, PASSWORD};
-use xcore::{Mechanism, mechanism};
+use xcore::{Assurance, IdentityClass, Layer, Mechanism};
+
+/// The mechanism this module implements, declared here: a user name and
+/// password proven by the host's PAM stack.
+#[must_use]
+pub fn mechanism() -> Mechanism {
+    Mechanism::declare(
+        env!("CARGO_PKG_NAME"),
+        "pam",
+        IdentityClass::SharedSecret,
+        Layer::Transport,
+        Assurance::Authenticates,
+    )
+}
 
 /// Verifies a `username` claim with a `password` proof through a PAM stack.
 pub struct PamAuthenticator {
@@ -70,7 +83,7 @@ impl PamAuthenticator {
 
 impl Authenticator for PamAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        mechanism::pam()
+        crate::mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
@@ -108,6 +121,7 @@ impl Authenticator for PamAuthenticator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use authenticate::mechanism;
     use authenticate::store::CredentialStore;
     use authenticate::{Acceptance, PartyRegistry, Refusal, authenticate};
     use std::assert_matches;
@@ -151,7 +165,7 @@ mod tests {
         );
         // A claim the first gate already filed under this mechanism reads too.
         let filed =
-            Presented::passed(mechanism::pam(), "alice").with_proof(evidence::PASSWORD, "pencil");
+            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
         assert_eq!(verifier.verify(&filed).expect("verified"), Verified::Proven);
     }
 
@@ -210,9 +224,9 @@ mod tests {
 
     #[test]
     fn through_the_gate_the_refusal_carries_the_reason_to_the_operator() {
-        let acceptance = Acceptance::closed().accepting(&mechanism::pam());
+        let acceptance = Acceptance::closed().accepting(&crate::mechanism());
         let filed =
-            Presented::passed(mechanism::pam(), "alice").with_proof(evidence::PASSWORD, "pencil");
+            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
 
         let bound = verifier();
         let identity = authenticate(&acceptance, &[&bound], &Registry, &filed).expect("accepted");
