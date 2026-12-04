@@ -3,7 +3,7 @@ name = "xmip-core-authenticate-pam"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-authenticate-pam"
+repository = "https://github.com/xmip-io/xmip-core-authenticate-pam"
 description = "Authenticate by PAM: proves a username and password through a PAM conversation, refusing where no PAM stack is reachable from this build. A xmip-core-authenticate technology."
 publish.workspace = true
 
