@@ -8,19 +8,19 @@
 //! need through a conversation, and the stack concludes. The first gate
 //! reads the name and calls it a `username` claim, with the password riding
 //! on `Presented::proof` under `password`. This gate is the application's
-//! side: it answers the stack's prompts with the presented credential and
+//! side: it answers the stack's prompts with the presented password and
 //! turns the stack's conclusion into a verdict — `PAM_SUCCESS` proves the
 //! claim, `PAM_AUTH_ERR` and `PAM_USER_UNKNOWN` refuse it alike, and an
 //! expired account or a stack that will not be asked again is refused with
 //! PAM's name for it and whatever the stack said.
 //!
-//! **No PAM stack is reachable from this build.** Calling `libpam` takes
-//! unsafe code and `unsafe_code = "forbid"` stands in every crate, so the
-//! host facility is the [`Stack`] trait, and an authenticator that is given
-//! no stack refuses every login with that reason, on every operating system
-//! (ADR-0050, amendment 2026-09-16). [`InProcess`] is a stack that lives in
-//! the process, and is what the tests prove the conversation against. The
-//! binding is queued behind the owner's ruling on where unsafe may live.
+//! **No PAM stack is reachable from this build.** The host facility is the
+//! [`Stack`] trait (ADR-0050, amendment 2026-09-16), and no stack binds
+//! `libpam` yet, so an authenticator that is given none refuses every login,
+//! on every operating system. [`InProcess`] is a stack that lives in the
+//! process, and is what the tests prove the conversation against. The
+//! binding may call `libpam` from one named file that allows unsafe code
+//! (ADR-0050, amendment 2026-09-25) and is not written: open problem 317.
 //! The mechanism keeps its own name, `pam`, so an Acceptance can say which
 //! verifier a Location uses.
 
