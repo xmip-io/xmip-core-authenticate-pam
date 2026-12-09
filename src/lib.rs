@@ -30,6 +30,8 @@ pub mod stack;
 pub use conversation::{Conversation, Credential, Prompt};
 pub use stack::{InProcess, Stack, UNREACHABLE, Unreachable, Verdict};
 
+use std::fmt;
+
 use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
@@ -104,17 +106,30 @@ impl Authenticator for PamAuthenticator {
         match verdict {
             Verdict::Success => Ok(Verified::Proven),
             Verdict::AuthenticationError | Verdict::UserUnknown => Ok(Verified::Refused),
-            other => Err(AuthenticateError::new(format!(
-                "the PAM service '{}' concluded {}{}",
-                self.service,
-                other.name(),
-                if credential.said().is_empty() {
-                    String::new()
-                } else {
-                    format!(": {}", credential.said().join("; "))
+            other => {
+                let mut message = format!(
+                    "the PAM service '{}' concluded {}",
+                    self.service,
+                    other.name()
+                );
+                let mut separator = ": ";
+                for said in credential.said() {
+                    message.push_str(separator);
+                    message.push_str(said);
+                    separator = "; ";
                 }
-            ))),
+                Err(AuthenticateError::new(message))
+            }
         }
+    }
+}
+
+/// The service alone: the stack is the host's.
+impl fmt::Debug for PamAuthenticator {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PamAuthenticator")
+            .field("service", &self.service)
+            .finish_non_exhaustive()
     }
 }
 
@@ -141,7 +156,7 @@ mod tests {
         let verifier = PamAuthenticator::new("login");
         let failure = verifier
             .verify(&claim("alice", "pencil"))
-            .expect_err("refused");
+            .expect_err("the login should be refused");
         assert!(
             failure
                 .message
@@ -160,26 +175,33 @@ mod tests {
         assert_eq!(
             verifier
                 .verify(&claim("alice", "pencil"))
-                .expect("verified"),
+                .expect("the stack should conclude on the claim"),
             Verified::Proven
         );
         // A claim the first gate already filed under this mechanism reads too.
         let filed =
             Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
-        assert_eq!(verifier.verify(&filed).expect("verified"), Verified::Proven);
+        assert_eq!(
+            verifier
+                .verify(&filed)
+                .expect("the stack should conclude on the claim"),
+            Verified::Proven
+        );
     }
 
     #[test]
     fn a_wrong_password_and_an_unknown_user_are_refused_alike() {
         let verifier = verifier();
         assert_eq!(
-            verifier.verify(&claim("alice", "pen")).expect("verified"),
+            verifier
+                .verify(&claim("alice", "pen"))
+                .expect("the stack should conclude on the claim"),
             Verified::Refused
         );
         assert_eq!(
             verifier
                 .verify(&claim("mallory", "pencil"))
-                .expect("verified"),
+                .expect("the stack should conclude on the claim"),
             Verified::Refused
         );
     }
@@ -188,7 +210,7 @@ mod tests {
     fn an_expired_account_is_refused_with_pams_name_and_what_the_stack_said() {
         let failure = verifier()
             .verify(&claim("old", "pencil"))
-            .expect_err("refused");
+            .expect_err("the login should be refused");
         assert_eq!(
             failure.message,
             "the PAM service 'xmip' concluded PAM_ACCT_EXPIRED: the account 'old' has expired"
@@ -198,7 +220,9 @@ mod tests {
     #[test]
     fn a_missing_proof_and_another_mechanism_are_refused_by_name() {
         let bare = Presented::passed(mechanism::username(), "alice");
-        let failure = verifier().verify(&bare).expect_err("refused");
+        let failure = verifier()
+            .verify(&bare)
+            .expect_err("the login should be refused");
         assert!(
             failure.message.contains("'password' proof"),
             "{}",
@@ -210,7 +234,9 @@ mod tests {
         assert!(verifier().verify(&basic).is_err());
 
         let key = Presented::passed(mechanism::api_key(), "k-1").with_proof("api-key", "s");
-        let failure = verifier().verify(&key).expect_err("refused");
+        let failure = verifier()
+            .verify(&key)
+            .expect_err("the login should be refused");
         assert!(failure.message.contains("'api-key'"), "{}", failure.message);
     }
 
@@ -229,12 +255,13 @@ mod tests {
             Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
 
         let bound = verifier();
-        let identity = authenticate(&acceptance, &[&bound], &Registry, &filed).expect("accepted");
+        let identity = authenticate(&acceptance, &[&bound], &Registry, &filed)
+            .expect("the proven claim should be accepted");
         assert_eq!(identity.party_id, Some(PartyId::new(3)));
 
         let unbound = PamAuthenticator::new("xmip");
-        let refusal =
-            authenticate(&acceptance, &[&unbound], &Registry, &filed).expect_err("refused");
+        let refusal = authenticate(&acceptance, &[&unbound], &Registry, &filed)
+            .expect_err("the login should be refused");
         assert_matches!(
             &refusal,
             Refusal::NotProven { detail, .. } if detail.contains(UNREACHABLE),

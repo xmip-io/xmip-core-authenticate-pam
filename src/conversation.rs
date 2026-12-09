@@ -10,24 +10,26 @@
 
 use std::fmt;
 
-/// One message from the stack, by PAM's four styles.
+/// One message from the stack, by PAM's four styles, its text borrowed
+/// from the stack that says it.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Prompt {
+pub enum Prompt<'a> {
     /// `PAM_PROMPT_ECHO_OFF`: a secret is asked for.
-    EchoOff(String),
+    EchoOff(&'a str),
     /// `PAM_PROMPT_ECHO_ON`: something that may be shown is asked for.
-    EchoOn(String),
+    EchoOn(&'a str),
     /// `PAM_ERROR_MSG`: the stack reports a problem and expects no answer.
-    Error(String),
+    Error(&'a str),
     /// `PAM_TEXT_INFO`: the stack says something and expects no answer.
-    Info(String),
+    Info(&'a str),
 }
 
 /// The application's side of the conversation.
 pub trait Conversation {
-    /// Answer one message. `None` where the message expects no answer, or
-    /// where there is none to give, which ends the conversation.
-    fn answer(&mut self, prompt: &Prompt) -> Option<String>;
+    /// Answer one message, the answer lent to the stack that asked.
+    /// `None` where the message expects no answer, or where there is none
+    /// to give, which ends the conversation.
+    fn answer(&mut self, prompt: &Prompt<'_>) -> Option<&str>;
 }
 
 /// A presented credential, answering for itself.
@@ -66,12 +68,12 @@ impl fmt::Debug for Credential<'_> {
 }
 
 impl Conversation for Credential<'_> {
-    fn answer(&mut self, prompt: &Prompt) -> Option<String> {
-        match prompt {
-            Prompt::EchoOff(_) => Some(self.password.to_string()),
-            Prompt::EchoOn(_) => Some(self.username.to_string()),
+    fn answer(&mut self, prompt: &Prompt<'_>) -> Option<&str> {
+        match *prompt {
+            Prompt::EchoOff(_) => Some(self.password),
+            Prompt::EchoOn(_) => Some(self.username),
             Prompt::Error(text) | Prompt::Info(text) => {
-                self.said.push(text.clone());
+                self.said.push(text.to_owned());
                 None
             }
         }
@@ -85,23 +87,17 @@ mod tests {
     #[test]
     fn a_credential_answers_a_secret_prompt_with_the_password_and_an_open_one_with_the_name() {
         let mut credential = Credential::new("alice", "pencil");
-        let secret = credential.answer(&Prompt::EchoOff("Password: ".to_string()));
-        assert_eq!(secret.as_deref(), Some("pencil"));
-        let open = credential.answer(&Prompt::EchoOn("login: ".to_string()));
-        assert_eq!(open.as_deref(), Some("alice"));
+        let secret = credential.answer(&Prompt::EchoOff("Password: "));
+        assert_eq!(secret, Some("pencil"));
+        let open = credential.answer(&Prompt::EchoOn("login: "));
+        assert_eq!(open, Some("alice"));
     }
 
     #[test]
     fn what_the_stack_says_is_kept_and_not_answered_and_the_password_is_not_printed() {
         let mut credential = Credential::new("alice", "pencil");
-        assert_eq!(
-            credential.answer(&Prompt::Info("Last login: Monday".to_string())),
-            None
-        );
-        assert_eq!(
-            credential.answer(&Prompt::Error("Account locked".to_string())),
-            None
-        );
+        assert_eq!(credential.answer(&Prompt::Info("Last login: Monday")), None);
+        assert_eq!(credential.answer(&Prompt::Error("Account locked")), None);
         assert_eq!(credential.said(), ["Last login: Monday", "Account locked"]);
         let printed = format!("{credential:?}");
         assert!(printed.contains("alice") && !printed.contains("pencil"));

@@ -11,6 +11,8 @@
 //! what the tests run against and what a binding will be measured against
 //! when the owner rules on where unsafe may live.
 
+use std::fmt;
+
 use crate::conversation::{Conversation, Prompt};
 use authenticate::AuthenticateError;
 use authenticate::store::CredentialStore;
@@ -90,11 +92,20 @@ impl Stack for Unreachable {
 /// A stack in the process: one module that asks for the password and checks
 /// it against a credential store, and an account phase that knows which
 /// accounts are over.
-#[derive(Debug)]
 pub struct InProcess {
     service: String,
     store: CredentialStore,
     expired: Vec<String>,
+}
+
+/// The service and the accounts that are over: a verifier is never printed.
+impl fmt::Debug for InProcess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InProcess")
+            .field("service", &self.service)
+            .field("expired", &self.expired)
+            .finish_non_exhaustive()
+    }
 }
 
 impl InProcess {
@@ -130,10 +141,10 @@ impl Stack for InProcess {
                 self.service
             )));
         }
-        let Some(password) = conversation.answer(&Prompt::EchoOff("Password: ".to_string())) else {
+        let Some(password) = conversation.answer(&Prompt::EchoOff("Password: ")) else {
             return Ok(Verdict::ConversationError);
         };
-        if !self.store.verify(username, &password) {
+        if !self.store.verify(username, password) {
             return Ok(if self.store.contains(username) {
                 Verdict::AuthenticationError
             } else {
@@ -141,7 +152,7 @@ impl Stack for InProcess {
             });
         }
         if self.expired.iter().any(|name| name == username) {
-            let _ = conversation.answer(&Prompt::Error(format!(
+            let _ = conversation.answer(&Prompt::Error(&format!(
                 "the account '{username}' has expired"
             )));
             return Ok(Verdict::AccountExpired);
@@ -164,7 +175,7 @@ mod tests {
         let mut credential = Credential::new(username, password);
         stack
             .authenticate("xmip", username, &mut credential)
-            .expect("the stack ran")
+            .expect("the stack should run")
     }
 
     #[test]
@@ -184,13 +195,13 @@ mod tests {
     fn a_conversation_that_does_not_answer_is_a_conversation_error() {
         struct Silent;
         impl Conversation for Silent {
-            fn answer(&mut self, _prompt: &Prompt) -> Option<String> {
+            fn answer(&mut self, _prompt: &Prompt<'_>) -> Option<&str> {
                 None
             }
         }
         let concluded = stack()
             .authenticate("xmip", "alice", &mut Silent)
-            .expect("the stack ran");
+            .expect("the stack should run");
         assert_eq!(concluded, Verdict::ConversationError);
     }
 
@@ -199,7 +210,7 @@ mod tests {
         let mut credential = Credential::new("alice", "pencil");
         let failure = stack()
             .authenticate("sshd", "alice", &mut credential)
-            .expect_err("no such service");
+            .expect_err("a service the stack does not have should be an error");
         assert!(failure.message.contains("'sshd'"), "{}", failure.message);
     }
 
@@ -207,7 +218,7 @@ mod tests {
     fn the_unreachable_stack_asks_nothing_and_says_why() {
         struct Asked(bool);
         impl Conversation for Asked {
-            fn answer(&mut self, _prompt: &Prompt) -> Option<String> {
+            fn answer(&mut self, _prompt: &Prompt<'_>) -> Option<&str> {
                 self.0 = true;
                 None
             }
@@ -215,7 +226,7 @@ mod tests {
         let mut asked = Asked(false);
         let failure = Unreachable
             .authenticate("login", "alice", &mut asked)
-            .expect_err("refused");
+            .expect_err("the unreachable stack should refuse every login");
         assert!(
             failure.message.starts_with(UNREACHABLE),
             "{}",
