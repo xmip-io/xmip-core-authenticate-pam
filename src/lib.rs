@@ -35,7 +35,7 @@ use std::fmt;
 use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
 use identify::Presented;
-use identify::evidence::{self, PASSWORD};
+use identify::evidence::PASSWORD;
 use xcore::{Assurance, IdentityClass, Layer, Mechanism};
 
 /// The mechanism this module implements, declared here: a user name and
@@ -85,12 +85,12 @@ impl PamAuthenticator {
 
 impl Authenticator for PamAuthenticator {
     fn mechanism(&self) -> Mechanism {
-        crate::mechanism()
+        mechanism()
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
         authenticate::account::user_claim(presented, &self.mechanism())?;
-        let password = presented.proof(evidence::PASSWORD).ok_or_else(|| {
+        let password = presented.proof(PASSWORD).ok_or_else(|| {
             AuthenticateError::new(format!(
                 "no '{PASSWORD}' proof was presented with the username '{}'",
                 presented.value
@@ -148,7 +148,7 @@ mod tests {
     }
 
     fn claim(username: &str, password: &str) -> Presented {
-        Presented::passed(mechanism::username(), username).with_proof(evidence::PASSWORD, password)
+        Presented::passed(mechanism::username(), username).with_proof(PASSWORD, password)
     }
 
     #[test]
@@ -179,8 +179,7 @@ mod tests {
             Verified::Proven
         );
         // A claim the first gate already filed under this mechanism reads too.
-        let filed =
-            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
+        let filed = Presented::passed(mechanism(), "alice").with_proof(PASSWORD, "pencil");
         assert_eq!(
             verifier
                 .verify(&filed)
@@ -250,9 +249,8 @@ mod tests {
 
     #[test]
     fn through_the_gate_the_refusal_carries_the_reason_to_the_operator() {
-        let acceptance = Acceptance::closed().accepting(&crate::mechanism());
-        let filed =
-            Presented::passed(crate::mechanism(), "alice").with_proof(evidence::PASSWORD, "pencil");
+        let acceptance = Acceptance::closed().accepting(&mechanism());
+        let filed = Presented::passed(mechanism(), "alice").with_proof(PASSWORD, "pencil");
 
         let bound = verifier();
         let identity = authenticate(&acceptance, &[&bound], &Registry, &filed)
