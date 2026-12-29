@@ -1,15 +1,11 @@
-//! The PAM stack: the host facility, as a trait, with the two
-//! implementations this build has.
+//! The PAM stack: the host facility, as a trait.
 //!
-//! `pam_authenticate(3)` followed by `pam_acct_mgmt(3)` is a call into C,
-//! and `unsafe_code = "forbid"` stands in every crate of the estate
-//! (ADR-0050, amendment 2026-09-16). So the facility is a trait.
-//! [`Unreachable`] is what a node gets unless it is given another: it
-//! refuses every login, on every operating system, and says why.
-//! [`InProcess`] is a stack that lives in the process — one module that
-//! asks for a password and checks it against a credential store — which is
-//! what the tests run against and what a binding will be measured against
-//! when the owner rules on where unsafe may live.
+//! `pam_authenticate(3)` followed by `pam_acct_mgmt(3)`: the host's own
+//! stack, `libpam`, where the operating system has one. [`Unreachable`]
+//! is what stands there on an operating system that has none: it refuses
+//! every login and says why. [`InProcess`] is a stack that lives in the
+//! process — one module that asks for a password and checks it against a
+//! credential store — which is what the tests run against.
 
 use std::fmt;
 
@@ -17,8 +13,8 @@ use crate::conversation::{Conversation, Prompt};
 use authenticate::AuthenticateError;
 use authenticate::store::CredentialStore;
 
-/// Why [`Unreachable`] refuses, word for word.
-pub const UNREACHABLE: &str = "no PAM stack is reachable from this build";
+/// Why a login is refused where the host has no stack, word for word.
+pub const UNREACHABLE: &str = "no PAM stack is reachable on this host";
 
 /// What a stack concluded, by the return codes of `pam_authenticate(3)` and
 /// `pam_acct_mgmt(3)` a login meets.
@@ -32,6 +28,10 @@ pub enum Verdict {
     UserUnknown,
     /// `PAM_ACCT_EXPIRED`: the credential is right and the account is over.
     AccountExpired,
+    /// `PAM_NEW_AUTHTOK_REQD`: the credential is right and must be changed.
+    NewPasswordRequired,
+    /// `PAM_PERM_DENIED`: the account may not log in here.
+    PermissionDenied,
     /// `PAM_MAXTRIES`: the stack will not be asked again for now.
     MaxTries,
     /// `PAM_CONV_ERR`: the stack asked and was not answered.
@@ -47,6 +47,8 @@ impl Verdict {
             Self::AuthenticationError => "PAM_AUTH_ERR",
             Self::UserUnknown => "PAM_USER_UNKNOWN",
             Self::AccountExpired => "PAM_ACCT_EXPIRED",
+            Self::NewPasswordRequired => "PAM_NEW_AUTHTOK_REQD",
+            Self::PermissionDenied => "PAM_PERM_DENIED",
             Self::MaxTries => "PAM_MAXTRIES",
             Self::ConversationError => "PAM_CONV_ERR",
         }
@@ -70,8 +72,8 @@ pub trait Stack: Send + Sync {
     ) -> Result<Verdict, AuthenticateError>;
 }
 
-/// The stack of a build that binds none: every login is refused with the
-/// reason.
+/// The stack of an operating system that has none: every login is refused
+/// with the reason.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Unreachable;
 
@@ -83,8 +85,7 @@ impl Stack for Unreachable {
         _conversation: &mut dyn Conversation,
     ) -> Result<Verdict, AuthenticateError> {
         Err(AuthenticateError::new(format!(
-            "{UNREACHABLE}: binding libpam takes unsafe code, which the estate forbids, so the \
-             service '{service}' was not asked"
+            "{UNREACHABLE}: PAM is Linux's and macOS's, so the service '{service}' was not asked"
         )))
     }
 }

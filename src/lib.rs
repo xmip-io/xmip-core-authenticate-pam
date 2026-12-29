@@ -1,7 +1,5 @@
-#![forbid(unsafe_code)]
-
-//! Authenticate by PAM: a username and password through a PAM conversation,
-//! refusing where no PAM stack is reachable.
+//! Authenticate by PAM: a username and password through the host's PAM
+//! stack, refusing where the host has none.
 //!
 //! Pluggable Authentication Modules are how a Unix host decides a login:
 //! a service name picks a stack of modules, the modules ask for what they
@@ -14,17 +12,18 @@
 //! expired account or a stack that will not be asked again is refused with
 //! PAM's name for it and whatever the stack said.
 //!
-//! **No PAM stack is reachable from this build.** The host facility is the
-//! [`Stack`] trait (ADR-0050, amendment 2026-09-16), and no stack binds
-//! `libpam` yet, so an authenticator that is given none refuses every login,
-//! on every operating system. [`InProcess`] is a stack that lives in the
-//! process, and is what the tests prove the conversation against. The
-//! binding may call `libpam` from one named file that allows unsafe code
-//! (ADR-0050, amendment 2026-09-25) and is not written: open problem 317.
-//! The mechanism keeps its own name, `pam`, so an Acceptance can say which
+//! The host facility is the [`Stack`] trait (ADR-0050, amendment
+//! 2026-09-16). On Linux and macOS it is the host's own `libpam`, found as
+//! the first login is verified and called from the one file of this crate
+//! that may hold unsafe code; [`Unreachable`] stands in its place on
+//! Windows, which has no PAM, and refuses every login saying so.
+//! [`InProcess`] is a stack that lives in the process, which the tests prove
+//! the conversation against. The mechanism keeps its own name, `pam`, so an Acceptance can say which
 //! verifier a Location uses.
 
 pub mod conversation;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod libpam;
 pub mod stack;
 
 pub use conversation::{Conversation, Credential, Prompt};
@@ -58,14 +57,17 @@ pub struct PamAuthenticator {
 }
 
 impl PamAuthenticator {
-    /// Authenticates for `service` against the stack this build reaches,
-    /// which is none: every login is refused with the reason until
-    /// [`PamAuthenticator::with_stack`] gives it one.
+    /// Authenticates for `service`, the name of a file under `/etc/pam.d`,
+    /// against the host's own stack; every login is refused with the reason
+    /// where the host has none.
     #[must_use]
     pub fn new(service: impl Into<String>) -> Self {
         Self {
             service: service.into(),
-            stack: Box::new(Unreachable),
+            stack: cfg_select! {
+                any(target_os = "linux", target_os = "macos") => Box::new(libpam::Libpam),
+                _ => Box::new(Unreachable),
+            },
         }
     }
 
@@ -152,15 +154,15 @@ mod tests {
     }
 
     #[test]
-    fn a_real_login_is_refused_with_the_reason_on_every_operating_system() {
-        let verifier = PamAuthenticator::new("login");
+    fn where_no_stack_is_reachable_a_login_is_refused_with_the_reason() {
+        let verifier = PamAuthenticator::new("login").with_stack(Unreachable);
         let failure = verifier
             .verify(&claim("alice", "pencil"))
             .expect_err("the login should be refused");
         assert!(
             failure
                 .message
-                .starts_with("no PAM stack is reachable from this build"),
+                .starts_with("no PAM stack is reachable on this host"),
             "{}",
             failure.message
         );
@@ -257,7 +259,7 @@ mod tests {
             .expect("the proven claim should be accepted");
         assert_eq!(identity.party_id, Some(PartyId::new(3)));
 
-        let unbound = PamAuthenticator::new("xmip");
+        let unbound = PamAuthenticator::new("xmip").with_stack(Unreachable);
         let refusal = authenticate(&acceptance, &[&unbound], &Registry, &filed)
             .expect_err("the login should be refused");
         assert_matches!(
