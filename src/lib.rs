@@ -18,8 +18,8 @@
 //! that may hold unsafe code; [`Unreachable`] stands in its place on
 //! Windows, which has no PAM, and refuses every login saying so.
 //! [`InProcess`] is a stack that lives in the process, which the tests prove
-//! the conversation against. The mechanism keeps its own name, `pam`, so an Acceptance can say which
-//! verifier a Location uses.
+//! the conversation against. The mechanism keeps its own
+//! name, `pam`, so an Acceptance can say which verifier a Location uses.
 
 pub mod conversation;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -31,10 +31,10 @@ pub use stack::{InProcess, Stack, UNREACHABLE, Unreachable, Verdict};
 
 use std::fmt;
 
-use authenticate::{AuthenticateError, Authenticator};
 use context::Verified;
-use identify::Presented;
-use identify::evidence::PASSWORD;
+use identity::authenticate::{AuthenticateError, Authenticator};
+use identity::identify::Presented;
+use identity::identify::evidence::PASSWORD;
 use xcore::{Assurance, IdentityClass, Layer, Mechanism};
 
 /// The mechanism this module implements, declared here: a user name and
@@ -91,7 +91,7 @@ impl Authenticator for PamAuthenticator {
     }
 
     fn verify(&self, presented: &Presented) -> Result<Verified, AuthenticateError> {
-        authenticate::account::user_claim(presented, &self.mechanism())?;
+        identity::authenticate::account::user_claim(presented, &self.mechanism())?;
         let password = presented.proof(PASSWORD).ok_or_else(|| {
             AuthenticateError::new(format!(
                 "no '{PASSWORD}' proof was presented with the username '{}'",
@@ -138,9 +138,9 @@ impl fmt::Debug for PamAuthenticator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use authenticate::mechanism;
-    use authenticate::store::CredentialStore;
-    use authenticate::{Acceptance, PartyRegistry, Refusal, authenticate};
+    use identity::authenticate::mechanism;
+    use identity::authenticate::store::CredentialStore;
+    use identity::authenticate::{Acceptance, PartyRegistry, Refusal, authenticate};
     use std::assert_matches;
     use xcore::{PartyId, Purpose};
 

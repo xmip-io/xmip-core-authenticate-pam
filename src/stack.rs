@@ -10,8 +10,8 @@
 use std::fmt;
 
 use crate::conversation::{Conversation, Prompt};
-use authenticate::AuthenticateError;
-use authenticate::store::CredentialStore;
+use identity::authenticate::AuthenticateError;
+use identity::authenticate::store::CredentialStore;
 
 /// Why a login is refused where the host has no stack, word for word.
 pub const UNREACHABLE: &str = "no PAM stack is reachable on this host";

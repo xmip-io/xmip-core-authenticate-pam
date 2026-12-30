@@ -14,7 +14,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
 use std::sync::OnceLock;
 
-use authenticate::AuthenticateError;
+use identity::authenticate::AuthenticateError;
 
 use crate::conversation::{Conversation, Prompt};
 use crate::stack::{Stack, UNREACHABLE, Verdict};

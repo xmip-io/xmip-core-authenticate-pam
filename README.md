@@ -1,6 +1,6 @@
-# xmip-core-authenticate-pam
+# xmip-core-identity-pam
 
-Authenticate by PAM, inward: a user and password through a Pluggable Authentication Modules conversation. A technology of [xmip-core-authenticate](https://github.com/xmip-io/xmip-core-authenticate).
+Authenticate by PAM, inward: a user and password through a Pluggable Authentication Modules conversation. A technology of [xmip-core-identity](https://github.com/xmip-io/xmip-core-identity).
 
 - **Inward**, `PamAuthenticator` answers the stack's prompts with the `password` proof of a `username` claim and turns its conclusion into a verdict: `PAM_SUCCESS` proves the claim, `PAM_AUTH_ERR` and `PAM_USER_UNKNOWN` refuse it alike, and an expired account or a stack that will not be asked again is refused with PAM's name for it.
 - **Outward**, nothing: PAM decides a login on the host and presents nothing to a far side.
